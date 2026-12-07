@@ -4,6 +4,7 @@ import 'package:cashinator/data/models/expense.dart';
 import 'package:cashinator/repositories/expense_repository.dart';
 import 'package:cashinator/repositories/payment_method_repository.dart';
 import 'package:cashinator/ui/backoffice/expenses_screen.dart';
+import 'package:cashinator/ui/pos/sale_date_dialog.dart';
 import 'package:cashinator/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -158,5 +159,82 @@ void main() {
     // The row is still on screen, struck through and badged.
     expect(find.text('Charcoal'), findsOneWidget);
     expect(find.text('VOIDED'), findsOneWidget);
+  });
+
+  testWidgets('an expense can be dated more than a month back', (
+    tester,
+  ) async {
+    useTabletSurface(tester);
+
+    final today = startOfDay(DateTime.now());
+    // Dart rolls a month below 1 back into the previous year.
+    final target = DateTime(today.year, today.month - 3, 15);
+
+    await tester.pumpWidget(wrap());
+    await tester.pumpAndSettle();
+    await openForm(tester);
+
+    await tester.enterText(find.byType(TextFormField).at(0), 'Flour');
+    await tester.enterText(find.byType(TextFormField).at(1), '45000');
+
+    await tester.tap(find.text('Expense date'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Another day…'));
+    await tester.pumpAndSettle();
+
+    // Not the till's 30-day window: the calendar reaches back years.
+    final picker =
+        tester.widget<DatePickerDialog>(find.byType(DatePickerDialog));
+    expect(picker.firstDate, DateTime(2020));
+
+    for (var month = 0; month < 3; month++) {
+      await tester.tap(find.byTooltip('Previous month'));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('15'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.widgetWithText(
+        FilledButton,
+        'Set ${formatRelativeDate(target, today: today)}',
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Cash'));
+    await tester.pumpAndSettle();
+
+    final stored = await expenses.expensesForDate(target);
+    expect(stored, hasLength(1));
+    expect(stored.single.name, 'Flour');
+    expect(stored.single.businessDate, formatIsoDate(target));
+    expect(await expenses.expensesForDate(today), isEmpty);
+  });
+
+  testWidgets("the till's sale date still stops 30 days back", (
+    tester,
+  ) async {
+    useTabletSurface(tester);
+
+    final today = startOfDay(DateTime.now());
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SaleDateDialog(today: today, initial: today),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Another day…'));
+    await tester.pumpAndSettle();
+
+    final picker =
+        tester.widget<DatePickerDialog>(find.byType(DatePickerDialog));
+    expect(
+      picker.firstDate,
+      today.subtract(const Duration(days: SaleDateDialog.maxBackdateDays)),
+    );
   });
 }

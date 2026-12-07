@@ -136,6 +136,10 @@ class _ExpenseFormSheetState extends State<ExpenseFormSheet> {
       title: 'Expense date',
       backdateNote:
           'This expense will be added to that day’s total, not today’s.',
+      // Not the till's 30-day window: receipts turn up weeks or months late,
+      // and an expense still belongs to the day it was paid. The same floor
+      // as the back office's other date pickers.
+      earliest: DateTime(2020),
     );
     if (picked == null || !mounted) return;
 

@@ -21,11 +21,13 @@ class SaleDateDialog extends StatefulWidget {
     required this.initial,
     this.title = defaultTitle,
     this.backdateNote = defaultBackdateNote,
+    this.earliest,
   });
 
   /// Heading, and the calendar's help text. The back office's expense form
-  /// reuses this dialog and renames it — the rules about which days may be
-  /// picked are the same for money going out as for money coming in.
+  /// reuses this dialog and renames it. Days ahead of today are refused for
+  /// money going out as for money coming in; only how far back differs — see
+  /// [earliest].
   static const String defaultTitle = 'Sale date';
 
   /// Shown once a day other than today is selected.
@@ -42,7 +44,14 @@ class SaleDateDialog extends StatefulWidget {
   final String title;
   final String backdateNote;
 
-  /// How far back a sale may be dated.
+  /// The oldest date that can be picked, or `null` for the sales window of
+  /// [maxBackdateDays] before [today].
+  ///
+  /// The expense form passes an early date here: a receipt found weeks later
+  /// still has to be entered against the day it was paid.
+  final DateTime? earliest;
+
+  /// How far back a sale may be dated, unless [earliest] says otherwise.
   ///
   /// Wide enough for a closed week or a tablet that spent a fortnight in a
   /// drawer, short enough that a mis-tap cannot land a sale in a month that has
@@ -61,6 +70,7 @@ class SaleDateDialog extends StatefulWidget {
     required DateTime initial,
     String title = defaultTitle,
     String backdateNote = defaultBackdateNote,
+    DateTime? earliest,
   }) {
     return showDialog<DateTime>(
       context: context,
@@ -69,6 +79,7 @@ class SaleDateDialog extends StatefulWidget {
         initial: initial,
         title: title,
         backdateNote: backdateNote,
+        earliest: earliest,
       ),
     );
   }
@@ -82,8 +93,12 @@ class _SaleDateDialogState extends State<SaleDateDialog> {
 
   DateTime get _today => startOfDay(widget.today);
 
-  DateTime get _earliest =>
-      _today.subtract(const Duration(days: SaleDateDialog.maxBackdateDays));
+  DateTime get _earliest {
+    final earliest = widget.earliest;
+    return earliest != null
+        ? startOfDay(earliest)
+        : _today.subtract(const Duration(days: SaleDateDialog.maxBackdateDays));
+  }
 
   /// Today first, then backwards. Built by subtracting whole days from local
   /// midnight and re-truncating, so a DST change cannot repeat or skip a day.
